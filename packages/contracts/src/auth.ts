@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { role, accountStatus } from "./common";
 
 /** Doctor signup payload. Improves on the prototype: password min length and
  *  SLMC registration number are required (the latter anchors one-trial-per-doctor). */
@@ -26,3 +27,14 @@ export const authTokenResponse = z.object({
   doctorId: z.number().int().positive(),
 });
 export type AuthTokenResponse = z.infer<typeof authTokenResponse>;
+
+/** Current authenticated doctor (for the app shell + trial banner). */
+export const meResponse = z.object({
+  doctorId: z.number().int().positive(),
+  name: z.string(),
+  email: z.string().email(),
+  role,
+  accountStatus,
+  trialEndsAt: z.string().nullable(),
+});
+export type MeResponse = z.infer<typeof meResponse>;
