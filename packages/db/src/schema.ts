@@ -43,6 +43,7 @@ export const doctor = pgTable("doctor", {
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   trialStartedAt: timestamp("trial_started_at", { withTimezone: true }),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  trialReminderSentAt: timestamp("trial_reminder_sent_at", { withTimezone: true }),
   paymentCompletedAt: timestamp("payment_completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -89,7 +90,27 @@ export const passwordReset = pgTable(
   ],
 );
 
+/** Email verification — hashed, single-use tokens (ADR-19/20). */
+export const emailVerification = pgTable(
+  "email_verification",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    doctorId: integer("doctor_id")
+      .notNull()
+      .references(() => doctor.doctorId, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_email_verification_doctor").on(t.doctorId),
+    index("idx_email_verification_token").on(t.tokenHash),
+  ],
+);
+
 export type Doctor = typeof doctor.$inferSelect;
 export type NewDoctor = typeof doctor.$inferInsert;
 export type Session = typeof session.$inferSelect;
 export type PasswordReset = typeof passwordReset.$inferSelect;
+export type EmailVerification = typeof emailVerification.$inferSelect;

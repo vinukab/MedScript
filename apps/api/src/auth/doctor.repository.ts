@@ -31,4 +31,11 @@ export class DoctorRepository {
       .limit(1);
     return row ?? null;
   }
+
+  async markEmailVerified(id: number): Promise<void> {
+    await this.db
+      .update(doctor)
+      .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
+      .where(eq(doctor.doctorId, id));
+  }
 }

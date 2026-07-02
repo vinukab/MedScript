@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type {
   AuthTokenResponse,
   LoginInput,
@@ -13,20 +15,28 @@ import type {
 } from "@medscript/contracts";
 import type { Doctor } from "@medscript/db";
 import { ENV, type Env } from "../config/env";
+import { MailerService } from "../mail/mailer.service";
+import { verificationEmail } from "../mail/templates";
 import { DoctorRepository } from "./doctor.repository";
 import { SessionRepository } from "./session.repository";
+import { EmailVerificationRepository } from "./verification.repository";
 import { TokensService } from "./tokens.service";
 import { hashPassword, verifyPassword } from "./hashing";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 /** Auth business rules (ADR-3). Web concerns (cookies) stay in the controller. */
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly doctors: DoctorRepository,
     private readonly sessions: SessionRepository,
+    private readonly verifications: EmailVerificationRepository,
     private readonly tokens: TokensService,
+    private readonly mailer: MailerService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -55,6 +65,11 @@ export class AuthService {
     } catch (err) {
       throw this.mapUniqueViolation(err);
     }
+
+    // Send the verification email in the background — never block/fail signup on it.
+    void this.sendVerificationEmail(doctor).catch((err) =>
+      this.logger.error(`Verification email failed: ${(err as Error).message}`),
+    );
 
     return this.issueSession(doctor);
   }
@@ -90,8 +105,6 @@ export class AuthService {
       throw new UnauthorizedException("Session expired");
     }
 
-    // Presented token must match the stored hash; a mismatch means an old
-    // (already-rotated) token was replayed — revoke the session defensively.
     if (existing.refreshTokenHash !== this.tokens.hashToken(presentedToken)) {
       await this.sessions.revoke(payload.sid);
       throw new UnauthorizedException("Refresh token reuse detected");
@@ -124,6 +137,20 @@ export class AuthService {
     }
   }
 
+  /** Verify an email token: hashed, single-use, time-limited (ADR-19). */
+  async verifyEmail(token: string): Promise<{ verified: true }> {
+    const record = await this.verifications.findByHash(this.tokens.hashToken(token));
+    if (!record) throw new BadRequestException("Invalid verification token");
+    if (record.usedAt) throw new BadRequestException("Token already used");
+    if (record.expiresAt <= new Date()) {
+      throw new BadRequestException("Token expired");
+    }
+
+    await this.doctors.markEmailVerified(record.doctorId);
+    await this.verifications.markUsed(record.id);
+    return { verified: true };
+  }
+
   async me(doctorId: number): Promise<MeResponse> {
     const d = await this.doctors.findById(doctorId);
     if (!d) throw new UnauthorizedException("Doctor not found");
@@ -135,6 +162,22 @@ export class AuthService {
       accountStatus: d.accountStatus,
       trialEndsAt: d.trialEndsAt ? d.trialEndsAt.toISOString() : null,
     };
+  }
+
+  private async sendVerificationEmail(doctor: Doctor): Promise<void> {
+    const rawToken = randomBytes(32).toString("hex");
+    const expiresAt = new Date(
+      Date.now() + this.env.EMAIL_VERIFICATION_TTL_HOURS * HOUR_MS,
+    );
+    await this.verifications.create({
+      doctorId: doctor.doctorId,
+      tokenHash: this.tokens.hashToken(rawToken),
+      expiresAt,
+    });
+
+    const link = `${this.env.FRONTEND_URL}/verify-email?token=${rawToken}`;
+    const { subject, html } = verificationEmail(doctor.name, link);
+    await this.mailer.send(doctor.email, subject, html);
   }
 
   private async issueSession(

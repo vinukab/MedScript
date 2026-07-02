@@ -28,6 +28,11 @@ export const authTokenResponse = z.object({
 });
 export type AuthTokenResponse = z.infer<typeof authTokenResponse>;
 
+export const verifyEmailInput = z.object({
+  token: z.string().min(1),
+});
+export type VerifyEmailInput = z.infer<typeof verifyEmailInput>;
+
 /** Current authenticated doctor (for the app shell + trial banner). */
 export const meResponse = z.object({
   doctorId: z.number().int().positive(),

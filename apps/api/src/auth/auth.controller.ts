@@ -14,8 +14,10 @@ import type { Request, Response } from "express";
 import {
   loginInput,
   signupInput,
+  verifyEmailInput,
   type LoginInput,
   type SignupInput,
+  type VerifyEmailInput,
 } from "@medscript/contracts";
 import { ENV, type Env } from "../config/env";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -76,6 +78,15 @@ export class AuthController {
     await this.auth.logout(req.cookies?.[REFRESH_COOKIE] as string | undefined);
     clearRefreshCookie(res, this.env);
     return { message: "logged out" };
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post("verify-email")
+  verifyEmail(
+    @Body(new ZodValidationPipe(verifyEmailInput)) body: VerifyEmailInput,
+  ) {
+    return this.auth.verifyEmail(body.token);
   }
 
   @UseGuards(AuthGuard)
