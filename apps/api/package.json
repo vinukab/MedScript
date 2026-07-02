@@ -10,9 +10,14 @@
   },
   "dependencies": {
     "@medscript/contracts": "workspace:*",
+    "@medscript/db": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/throttler": "^6.4.0",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "helmet": "^8.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^3.24.1"
@@ -20,6 +25,7 @@
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
+    "@types/cookie-parser": "^1.4.8",
     "@types/node": "^22.10.0",
     "typescript": "^5.9.3"
   }
