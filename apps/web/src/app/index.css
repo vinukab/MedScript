@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  /* Medical-grade color palette */
+  --color-background: hsl(160 20% 98%);
+  --color-foreground: hsl(200 25% 15%);
+
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(200 25% 15%);
+
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(200 25% 15%);
+
+  /* Primary (Medical Teal) */
+  --color-primary: hsl(168 65% 38%);
+  --color-primary-foreground: hsl(0 0% 100%);
+  --color-primary-light: hsl(168 55% 92%);
+  --color-primary-dark: hsl(168 70% 28%);
+
+  /* Secondary (Warm Gray) */
+  --color-secondary: hsl(200 15% 94%);
+  --color-secondary-foreground: hsl(200 25% 25%);
+
+  /* Muted */
+  --color-muted: hsl(200 15% 94%);
+  --color-muted-foreground: hsl(200 15% 45%);
+
+  /* Accent (Amber) */
+  --color-accent: hsl(38 92% 50%);
+  --color-accent-foreground: hsl(38 92% 15%);
+
+  /* Destructive (Red) */
+  --color-destructive: hsl(0 75% 55%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+
+  /* Success (Green) */
+  --color-success: hsl(152 60% 40%);
+  --color-success-foreground: hsl(0 0% 100%);
+
+  /* UI Elements */
+  --color-border: hsl(200 20% 88%);
+  --color-input: hsl(200 20% 88%);
+  --color-ring: hsl(168 65% 38%);
+
+  /* Sidebar */
+  --color-sidebar-background: hsl(200 25% 12%);
+  --color-sidebar-foreground: hsl(200 15% 90%);
+  --color-sidebar-primary: hsl(168 65% 50%);
+  --color-sidebar-primary-foreground: hsl(0 0% 100%);
+  --color-sidebar-accent: hsl(200 25% 18%);
+  --color-sidebar-accent-foreground: hsl(200 15% 90%);
+  --color-sidebar-border: hsl(200 25% 20%);
+  --color-sidebar-ring: hsl(168 65% 50%);
+
+  /* Border Radius */
+  --radius: 0.75rem;
+
+  /* Chart Colors (Mapped to our palette for consistency) */
+  --color-chart-1: hsl(168 65% 38%);
+  /* Primary */
+  --color-chart-2: hsl(38 92% 50%);
+  /* Accent */
+  --color-chart-3: hsl(200 25% 15%);
+  /* Dark Blue */
+  --color-chart-4: hsl(152 60% 40%);
+  /* Success */
+  --color-chart-5: hsl(0 72% 51%);
+  /* Destructive */
+
+  /* Gradients */
+  --background-image-gradient-primary: linear-gradient(135deg,
+      hsl(168 65% 38%),
+      hsl(168 70% 28%));
+  --background-image-gradient-hero: linear-gradient(180deg,
+      hsl(160 20% 98%) 0%,
+      hsl(168 55% 96%) 100%);
+
+  /* Animations */
+  @keyframes float {
+
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+
+  --animate-float: float 6s ease-in-out infinite;
+}
+
+/* --- 2. DARK MODE OVERRIDES --- */
+.dark {
+  --color-background: hsl(200 25% 8%);
+  --color-foreground: hsl(200 15% 95%);
+  --color-card: hsl(200 25% 12%);
+  --color-card-foreground: hsl(200 15% 95%);
+  --color-popover: hsl(200 25% 12%);
+  --color-popover-foreground: hsl(200 15% 95%);
+  --color-primary: hsl(168 60% 50%);
+  --color-primary-foreground: hsl(200 25% 8%);
+  --color-primary-light: hsl(168 40% 20%);
+  --color-primary-dark: hsl(168 60% 60%);
+  --color-secondary: hsl(200 20% 18%);
+  --color-secondary-foreground: hsl(200 15% 90%);
+  --color-muted: hsl(200 20% 18%);
+  --color-muted-foreground: hsl(200 15% 60%);
+  --color-accent: hsl(38 85% 55%);
+  --color-accent-foreground: hsl(38 85% 95%);
+  --color-destructive: hsl(0 65% 55%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+  --color-success: hsl(152 55% 45%);
+  --color-success-foreground: hsl(0 0% 100%);
+  --color-border: hsl(200 20% 20%);
+  --color-input: hsl(200 20% 20%);
+  --color-ring: hsl(168 60% 50%);
+
+  /* Dark Sidebar */
+  --color-sidebar-background: hsl(200 25% 6%);
+  --color-sidebar-foreground: hsl(200 15% 90%);
+  --color-sidebar-primary: hsl(168 60% 50%);
+  --color-sidebar-primary-foreground: hsl(200 25% 6%);
+  --color-sidebar-accent: hsl(200 25% 12%);
+  --color-sidebar-accent-foreground: hsl(200 15% 90%);
+  --color-sidebar-border: hsl(200 25% 15%);
+  --color-sidebar-ring: hsl(168 60% 50%);
+}
+
+/* --- 3. BASE RESETS --- */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  /* Typography defaults */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+}
+
+/* --- 4. UTILITIES --- */
+@layer utilities {
+  .glass {
+    background-color: color-mix(in srgb, var(--color-card) 80%, transparent);
+    backdrop-filter: blur(24px);
+    border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+  }
+
+  /* Custom Scrollbar Styles */
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 100px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: hsl(var(--color-primary) / 0.2);
+    border-radius: 100px;
+    transition: background 0.2s;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--color-primary) / 0.4);
+  }
+
+  /* Firefox scrollbar */
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--color-primary) / 0.2) transparent;
+  }
+}
+
+/* --- 5. PRINT STYLES --- */
+@media print {
+
+  /* Reset page for thermal printer */
+  @page {
+    margin: 0 !important;
+    size: 80mm auto !important;
+    padding: 0;
+  }
+
+  body {
+    background: white !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide all non-printable elements */
+  button,
+  nav,
+  header,
+  footer,
+  .no-print,
+  [class*="sidebar"],
+  [class*="header"],
+  [class*="navigation"] {
+    display: none !important;
+  }
+
+  /* Optimize prescription container for printing */
+  .prescription-container {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 8px !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
+    background: white !important;
+  }
+
+  /* Force black text for thermal printers */
+  * {
+    color: #000 !important;
+    background: transparent !important;
+  }
+
+  /* Preserve specific backgrounds and colors */
+  h2,
+  .prescription-container h2 {
+    color: #000 !important;
+  }
+
+  /* Ensure borders print correctly */
+  [style*="border"] {
+    border-color: #000 !important;
+  }
+
+  /* Optimize font rendering for thermal printing */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    text-rendering: optimizeLegibility !important;
+  }
+
+  /* Prevent page breaks within prescription sections */
+  .prescription-content,
+  table,
+  tr {
+    page-break-inside: avoid !important;
+  }
+
+  /* Ensure signature stays at bottom */
+  .signature-section {
+    page-break-before: avoid !important;
+  }
+}

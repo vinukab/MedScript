@@ -1,0 +1,28 @@
+import { z } from "zod";
+
+/** Doctor signup payload. Improves on the prototype: password min length and
+ *  SLMC registration number are required (the latter anchors one-trial-per-doctor). */
+export const signupInput = z.object({
+  name: z.string().min(1).max(100),
+  email: z.string().email().max(80),
+  password: z.string().min(8).max(128),
+  medicalRegNo: z.string().min(1).max(50),
+  qualification: z.string().max(50).optional(),
+  phoneNumber: z.string().max(30).optional(),
+  clinicName: z.string().max(120).optional(),
+  clinicAddress: z.string().optional(),
+});
+export type SignupInput = z.infer<typeof signupInput>;
+
+export const loginInput = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+export type LoginInput = z.infer<typeof loginInput>;
+
+/** Access token returned to the client; refresh token is set as an httpOnly cookie. */
+export const authTokenResponse = z.object({
+  token: z.string(),
+  doctorId: z.number().int().positive(),
+});
+export type AuthTokenResponse = z.infer<typeof authTokenResponse>;
