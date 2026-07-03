@@ -5,10 +5,7 @@ import {
 } from "@nestjs/common";
 import type { ZodSchema } from "zod";
 
-/**
- * Validates a request payload against a zod schema from @medscript/contracts (ADR-7).
- * Usage: `@Body(new ZodValidationPipe(signupInput)) body: SignupInput`.
- */
+/** Validates a payload against a @medscript/contracts zod schema (ADR-7). */
 @Injectable()
 export class ZodValidationPipe<T> implements PipeTransform {
   constructor(private readonly schema: ZodSchema<T>) {}

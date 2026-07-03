@@ -11,9 +11,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REMINDER_LEAD_DAYS = 2;
 
 /**
- * Daily job that reminds doctors their trial is ending soon (ADR-20). Access is
- * time-based and never depends on this job — a missed run only skips an email.
- * The `trial_reminder_sent_at` flag makes it idempotent (one reminder per trial).
+ * Daily trial-ending reminder (ADR-20). Access never depends on this job — a
+ * missed run only skips an email; idempotent via trial_reminder_sent_at.
  */
 @Injectable()
 export class TrialReminderService {

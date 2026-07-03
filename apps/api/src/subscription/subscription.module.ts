@@ -9,7 +9,7 @@ import { TrialReminderService } from "./trial-reminder.service";
   imports: [AuthModule],
   controllers: [SubscriptionController],
   providers: [SubscriptionService, SubscriptionGuard, TrialReminderService],
-  // Exported so P2's clinical write routes can apply the guard.
+  // Exported so feature modules can apply the guard.
   exports: [SubscriptionService, SubscriptionGuard],
 })
 export class SubscriptionModule {}

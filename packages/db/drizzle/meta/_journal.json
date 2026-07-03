@@ -22,6 +22,20 @@
       "when": 1783018251364,
       "tag": "0002_careful_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1783047668163,
+      "tag": "0003_curly_bedlam",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1783052165846,
+      "tag": "0004_many_orphan",
+      "breakpoints": true
     }
   ]
 }

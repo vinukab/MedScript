@@ -25,9 +25,8 @@ export function hasFullAccess(input: SubscriptionInput, now: Date): boolean {
 }
 
 /**
- * Pure access decision — the guard's brain (kept separate so it's unit-testable).
- * active/valid-trial → full access; lapsed trial or expired → read-only
- * (writes require payment); suspended → blocked entirely.
+ * Pure, unit-testable access decision: active/valid-trial → full; lapsed/expired
+ * → read-only (writes need payment); suspended → blocked.
  */
 export function evaluateAccess(
   input: SubscriptionInput,

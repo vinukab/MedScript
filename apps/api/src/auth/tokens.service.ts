@@ -17,10 +17,7 @@ export interface RefreshPayload {
   type: "refresh";
 }
 
-/**
- * Signs/verifies access + refresh JWTs with SEPARATE secrets and a `type` claim
- * (ADR-5), so an access token can never be used as a refresh token or vice versa.
- */
+/** Access + refresh JWTs use separate secrets and a `type` claim (ADR-5). */
 @Injectable()
 export class TokensService {
   constructor(@Inject(ENV) private readonly env: Env) {}

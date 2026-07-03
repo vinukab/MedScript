@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-/**
- * Environment schema — validated at boot (ADR-14). No insecure fallbacks:
- * a missing/weak secret fails startup rather than silently defaulting.
- */
+/** Environment schema, validated at boot — no insecure fallbacks (ADR-14). */
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -15,8 +12,7 @@ export const envSchema = z.object({
   TRIAL_DAYS: z.coerce.number().int().positive().default(7),
   COOKIE_DOMAIN: z.string().optional(),
 
-  // Mail via Postale.io (ADR-19). SMTP_USER/SMTP_PASS are optional so the app
-  // boots without creds; when unset, emails are logged instead of sent.
+  // SMTP_USER/SMTP_PASS optional — unset means emails are logged, not sent (ADR-19).
   SMTP_HOST: z.string().default("mail.postale.io"),
   SMTP_PORT: z.coerce.number().int().positive().default(465),
   SMTP_USER: z.string().optional(),

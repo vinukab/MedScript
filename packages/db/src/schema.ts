@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   pgEnum,
@@ -6,8 +7,11 @@ import {
   varchar,
   text,
   timestamp,
+  date,
+  jsonb,
   uuid,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /** RBAC roles (ADR-6). */
@@ -21,10 +25,7 @@ export const accountStatusEnum = pgEnum("account_status", [
   "suspended",
 ]);
 
-/**
- * Doctor — the tenant/owner (ADR-4 identity = doctor_id, ADR-8 per-doctor tenancy).
- * Soft-deleted via deleted_at (ADR-9); audit columns everywhere.
- */
+/** Doctor — the tenant/owner (ADR-4 identity, ADR-8 tenancy), soft-deleted (ADR-9). */
 export const doctor = pgTable("doctor", {
   doctorId: serial("doctor_id").primaryKey(),
   name: varchar("name", { length: 100 }).notNull(),
@@ -50,10 +51,7 @@ export const doctor = pgTable("doctor", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
-/**
- * Session — server-side refresh-token store enabling real revocation (ADR-5).
- * We store only a hash of the refresh token, never the token itself.
- */
+/** Session — server-side store of refresh-token hashes for real revocation (ADR-5). */
 export const session = pgTable(
   "session",
   {
@@ -109,8 +107,163 @@ export const emailVerification = pgTable(
   ],
 );
 
+export const sexEnum = pgEnum("sex", ["male", "female", "other"]);
+export const allergySeverityEnum = pgEnum("allergy_severity", ["mild", "moderate", "severe"]);
+export const conditionStatusEnum = pgEnum("condition_status", ["active", "resolved"]);
+
+/** Patient — doctor-owned, per-doctor tenancy, soft-deleted (ADR-8/9). */
+export const patient = pgTable(
+  "patient",
+  {
+    patientId: serial("patient_id").primaryKey(),
+    // No cascade: deleting a doctor must never destroy medical records (ADR-9).
+    doctorId: integer("doctor_id")
+      .notNull()
+      .references(() => doctor.doctorId),
+    name: varchar("name", { length: 120 }).notNull(),
+    phone: varchar("phone", { length: 30 }),
+    dob: date("dob"),
+    sex: sexEnum("sex"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("idx_patient_doctor").on(t.doctorId),
+    // Phone unique per-doctor, not globally (ADR-8); partial so soft-deleted and
+    // phone-less rows never collide.
+    uniqueIndex("uq_patient_doctor_phone")
+      .on(t.doctorId, t.phone)
+      .where(sql`${t.deletedAt} is null and ${t.phone} is not null`),
+  ],
+);
+
+export const patientAllergy = pgTable(
+  "patient_allergy",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    patientId: integer("patient_id")
+      .notNull()
+      .references(() => patient.patientId),
+    substance: varchar("substance", { length: 120 }).notNull(),
+    reaction: varchar("reaction", { length: 200 }),
+    severity: allergySeverityEnum("severity"),
+    notedAt: timestamp("noted_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("idx_patient_allergy_patient").on(t.patientId)],
+);
+
+export const patientCondition = pgTable(
+  "patient_condition",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    patientId: integer("patient_id")
+      .notNull()
+      .references(() => patient.patientId),
+    condition: varchar("condition", { length: 160 }).notNull(),
+    status: conditionStatusEnum("status").notNull().default("active"),
+    notedAt: timestamp("noted_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("idx_patient_condition_patient").on(t.patientId)],
+);
+
+/** Audit log — who did/read what, when (ADR-10). Append-only by convention. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actorDoctorId: integer("actor_doctor_id").references(() => doctor.doctorId),
+    action: varchar("action", { length: 60 }).notNull(),
+    entity: varchar("entity", { length: 60 }).notNull(),
+    entityId: varchar("entity_id", { length: 64 }),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_audit_entity").on(t.entity, t.entityId),
+    index("idx_audit_actor").on(t.actorDoctorId),
+  ],
+);
+
+/** Prescription lifecycle (ADR-9): a draft is editable; issuing freezes it. */
+export const prescriptionStatusEnum = pgEnum("prescription_status", [
+  "draft",
+  "issued",
+  "cancelled",
+]);
+
+/**
+ * Prescription — doctor-owned, tied to a patient. Immutable once issued (ADR-9):
+ * the service rejects edits after status leaves "draft". Soft-deleted.
+ */
+export const prescription = pgTable(
+  "prescription",
+  {
+    prescriptionId: serial("prescription_id").primaryKey(),
+    doctorId: integer("doctor_id")
+      .notNull()
+      .references(() => doctor.doctorId),
+    patientId: integer("patient_id")
+      .notNull()
+      .references(() => patient.patientId),
+    diagnosis: text("diagnosis"),
+    status: prescriptionStatusEnum("status").notNull().default("draft"),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("idx_prescription_doctor").on(t.doctorId),
+    index("idx_prescription_patient").on(t.patientId),
+  ],
+);
+
+/**
+ * Prescription item — one prescribed drug line. formulary_drug_id is left FK-less
+ * until the formulary lands (P3/ADR-11); free_text_drug carries it meanwhile.
+ * Items only change while the parent is a draft, so no soft-delete here.
+ */
+export const prescriptionItem = pgTable(
+  "prescription_item",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    prescriptionId: integer("prescription_id")
+      .notNull()
+      .references(() => prescription.prescriptionId),
+    formularyDrugId: integer("formulary_drug_id"),
+    freeTextDrug: varchar("free_text_drug", { length: 200 }),
+    dose: varchar("dose", { length: 50 }),
+    doseUnit: varchar("dose_unit", { length: 30 }),
+    frequency: varchar("frequency", { length: 50 }),
+    route: varchar("route", { length: 50 }),
+    duration: varchar("duration", { length: 50 }),
+    instructions: text("instructions"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idx_prescription_item_prescription").on(t.prescriptionId)],
+);
+
 export type Doctor = typeof doctor.$inferSelect;
 export type NewDoctor = typeof doctor.$inferInsert;
 export type Session = typeof session.$inferSelect;
 export type PasswordReset = typeof passwordReset.$inferSelect;
 export type EmailVerification = typeof emailVerification.$inferSelect;
+export type Patient = typeof patient.$inferSelect;
+export type NewPatient = typeof patient.$inferInsert;
+export type PatientAllergy = typeof patientAllergy.$inferSelect;
+export type NewPatientAllergy = typeof patientAllergy.$inferInsert;
+export type PatientCondition = typeof patientCondition.$inferSelect;
+export type NewPatientCondition = typeof patientCondition.$inferInsert;
+export type AuditLog = typeof auditLog.$inferSelect;
+export type NewAuditLog = typeof auditLog.$inferInsert;
+export type Prescription = typeof prescription.$inferSelect;
+export type NewPrescription = typeof prescription.$inferInsert;
+export type PrescriptionItem = typeof prescriptionItem.$inferSelect;
+export type NewPrescriptionItem = typeof prescriptionItem.$inferInsert;

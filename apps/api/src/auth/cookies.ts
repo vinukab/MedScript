@@ -3,11 +3,7 @@ import type { Env } from "../config/env";
 
 export const REFRESH_COOKIE = "refresh_token";
 
-/**
- * The refresh token lives in an httpOnly cookie. Same-origin behind the reverse
- * proxy (ADR-21) means it is first-party `SameSite=Lax` — safer than the
- * prototype's cross-site `SameSite=None`.
- */
+/** httpOnly refresh cookie; first-party SameSite=Lax behind the proxy (ADR-21). */
 export function setRefreshCookie(res: Response, token: string, env: Env): void {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,

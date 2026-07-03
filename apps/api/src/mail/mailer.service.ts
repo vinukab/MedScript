@@ -2,11 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import nodemailer, { type Transporter } from "nodemailer";
 import { ENV, type Env } from "../config/env";
 
-/**
- * Sends transactional mail via Postale.io (ADR-19). If SMTP creds are absent,
- * it degrades gracefully — logging the message instead of sending — so the app
- * runs without the mailbox password and starts sending once it's provided.
- */
+/** Transactional mail via Postale.io; logs instead of sending when SMTP creds are absent (ADR-19). */
 @Injectable()
 export class MailerService {
   private readonly logger = new Logger(MailerService.name);

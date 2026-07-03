@@ -15,9 +15,8 @@ import { evaluateAccess } from "./subscription.access";
 import { READ_ONLY_KEY } from "./read-only.decorator";
 
 /**
- * Enforces the trial/subscription rules (ADR-20). Runs after AuthGuard, which
- * attaches req.doctor. Expired accounts get read-only access; write attempts
- * return 402 Payment Required so the client can route to activation.
+ * Enforces trial/subscription rules (ADR-20); runs after AuthGuard. Expired
+ * accounts are read-only; writes return 402 so the client can route to activation.
  */
 @Injectable()
 export class SubscriptionGuard implements CanActivate {
