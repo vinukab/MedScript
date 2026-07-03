@@ -3,8 +3,8 @@ import postgres from "postgres";
 import * as schema from "./schema";
 
 /** Typed Drizzle client; postgres.js connects lazily on first query. */
-export function createDb(connectionString: string) {
-  const sql = postgres(connectionString, { max: 10 });
+export function createDb(connectionString: string, poolMax = 10) {
+  const sql = postgres(connectionString, { max: poolMax });
   return drizzle(sql, { schema });
 }
 

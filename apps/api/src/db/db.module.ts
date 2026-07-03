@@ -11,7 +11,7 @@ export const DB = Symbol("DB");
   providers: [
     {
       provide: DB,
-      useFactory: (env: Env) => createDb(env.DATABASE_URL),
+      useFactory: (env: Env) => createDb(env.DATABASE_URL, env.DB_POOL_MAX),
       inject: [ENV],
     },
   ],
