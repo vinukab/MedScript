@@ -9,6 +9,7 @@ import {
   timestamp,
   date,
   jsonb,
+  boolean,
   uuid,
   index,
   uniqueIndex,
@@ -125,6 +126,9 @@ export const patient = pgTable(
     dob: date("dob"),
     sex: sexEnum("sex"),
     notes: text("notes"),
+    // "No Known Drug Allergies" — an affirmative "reviewed, none" distinct from
+    // "never recorded", so the safety engine can tell the two apart (ADR-12).
+    noKnownAllergies: boolean("no_known_allergies").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -191,6 +195,73 @@ export const auditLog = pgTable(
   ],
 );
 
+/** Interaction severity, drives how prominently a warning is shown (ADR-12). */
+export const interactionSeverityEnum = pgEnum("interaction_severity", [
+  "minor",
+  "moderate",
+  "major",
+]);
+
+/**
+ * Formulary drug — the admin/ingestion-owned catalog (ADR-11), NOT doctor-editable
+ * like the prototype's medicine table. `source`/`version` track provenance so a
+ * licensed source can be swapped in later.
+ */
+export const formularyDrug = pgTable(
+  "formulary_drug",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 160 }).notNull().unique(),
+    genericName: varchar("generic_name", { length: 160 }).notNull(),
+    atcCode: varchar("atc_code", { length: 16 }),
+    drugClass: varchar("drug_class", { length: 120 }),
+    forms: jsonb("forms").$type<string[]>().notNull().default([]),
+    strengths: jsonb("strengths").$type<string[]>().notNull().default([]),
+    indications: text("indications"),
+    cautions: text("cautions"),
+    contraindications: text("contraindications"),
+    source: varchar("source", { length: 120 }).notNull(),
+    version: varchar("version", { length: 40 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idx_formulary_drug_generic").on(t.genericName)],
+);
+
+/** Active ingredient(s) of a drug — enables cross-brand interaction/allergy checks (ADR-12). */
+export const drugIngredient = pgTable(
+  "drug_ingredient",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    drugId: integer("drug_id")
+      .notNull()
+      .references(() => formularyDrug.id),
+    ingredient: varchar("ingredient", { length: 120 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("uq_drug_ingredient").on(t.drugId, t.ingredient),
+    index("idx_drug_ingredient_ingredient").on(t.ingredient),
+  ],
+);
+
+/**
+ * Ingredient-level interaction pair (ADR-12). Stored with ingredient_a <= ingredient_b
+ * so a pair has one canonical row; the engine looks up pairs among a prescription's
+ * ingredients.
+ */
+export const drugInteraction = pgTable(
+  "drug_interaction",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ingredientA: varchar("ingredient_a", { length: 120 }).notNull(),
+    ingredientB: varchar("ingredient_b", { length: 120 }).notNull(),
+    severity: interactionSeverityEnum("severity").notNull(),
+    mechanism: text("mechanism"),
+    advice: text("advice"),
+  },
+  (t) => [uniqueIndex("uq_drug_interaction_pair").on(t.ingredientA, t.ingredientB)],
+);
+
 /** Prescription lifecycle (ADR-9): a draft is editable; issuing freezes it. */
 export const prescriptionStatusEnum = pgEnum("prescription_status", [
   "draft",
@@ -237,7 +308,7 @@ export const prescriptionItem = pgTable(
     prescriptionId: integer("prescription_id")
       .notNull()
       .references(() => prescription.prescriptionId),
-    formularyDrugId: integer("formulary_drug_id"),
+    formularyDrugId: integer("formulary_drug_id").references(() => formularyDrug.id),
     freeTextDrug: varchar("free_text_drug", { length: 200 }),
     dose: varchar("dose", { length: 50 }),
     doseUnit: varchar("dose_unit", { length: 30 }),
@@ -267,3 +338,9 @@ export type Prescription = typeof prescription.$inferSelect;
 export type NewPrescription = typeof prescription.$inferInsert;
 export type PrescriptionItem = typeof prescriptionItem.$inferSelect;
 export type NewPrescriptionItem = typeof prescriptionItem.$inferInsert;
+export type FormularyDrug = typeof formularyDrug.$inferSelect;
+export type NewFormularyDrug = typeof formularyDrug.$inferInsert;
+export type DrugIngredient = typeof drugIngredient.$inferSelect;
+export type NewDrugIngredient = typeof drugIngredient.$inferInsert;
+export type DrugInteraction = typeof drugInteraction.$inferSelect;
+export type NewDrugInteraction = typeof drugInteraction.$inferInsert;

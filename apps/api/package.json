@@ -6,11 +6,13 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
+    "seed:formulary": "node dist/formulary/seed.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@medscript/contracts": "workspace:*",
     "@medscript/db": "workspace:*",
+    "@medscript/formulary": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",

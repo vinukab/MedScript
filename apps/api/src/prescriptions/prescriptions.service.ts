@@ -1,5 +1,8 @@
 import {
   ConflictException,
+  HttpException,
+  HttpStatus,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -7,16 +10,25 @@ import {
 import type { Prescription, PrescriptionItem } from "@medscript/db";
 import type {
   CreatePrescriptionInput,
+  IssuePrescriptionInput,
   ListPrescriptionsQuery,
   ListPrescriptionsResponse,
   PrescriptionItemInput,
   PrescriptionItemResponse,
   PrescriptionResponse,
+  SafetyReport,
   UpdatePrescriptionInput,
 } from "@medscript/contracts";
+import {
+  evaluateSafety,
+  hasBlockingWarnings,
+  type FormularyProvider,
+  type SafetyItem,
+} from "@medscript/formulary";
 import { PrescriptionRepository } from "./prescription.repository";
 import { PatientRepository } from "../patients/patient.repository";
 import { AuditService } from "../audit/audit.service";
+import { FORMULARY_PROVIDER } from "../formulary/formulary.tokens";
 
 /**
  * Prescription rules (ADR-3/9). Central invariant: a prescription is editable
@@ -30,6 +42,7 @@ export class PrescriptionsService {
     private readonly prescriptions: PrescriptionRepository,
     private readonly patients: PatientRepository,
     private readonly audit: AuditService,
+    @Inject(FORMULARY_PROVIDER) private readonly formulary: FormularyProvider,
   ) {}
 
   async create(
@@ -154,8 +167,52 @@ export class PrescriptionsService {
     });
   }
 
-  /** draft → issued. Freezes the record and stamps issued_at (ADR-9). */
-  async issue(doctorId: number, prescriptionId: number): Promise<PrescriptionResponse> {
+  /**
+   * Computes the safety report for a prescription (ADR-12) — drug-allergy,
+   * interaction and duplicate-therapy checks + advisories. A pure read; the
+   * engine itself does no I/O, this method just gathers the inputs.
+   */
+  async getSafety(doctorId: number, prescriptionId: number): Promise<SafetyReport> {
+    const row = await this.requirePrescription(doctorId, prescriptionId);
+    const items = await this.prescriptions.listItems(prescriptionId);
+
+    // Resolve ingredients for catalog-linked items in one query.
+    const drugIds = items
+      .map((i) => i.formularyDrugId)
+      .filter((id): id is number => id != null);
+    const ingredientMap = await this.formulary.getIngredients(drugIds);
+
+    const safetyItems: SafetyItem[] = items.map((i) => {
+      const ingredients = i.formularyDrugId
+        ? (ingredientMap.get(i.formularyDrugId) ?? [])
+        : [];
+      return {
+        name: i.freeTextDrug ?? `drug #${i.formularyDrugId ?? "?"}`,
+        ingredients,
+        matched: i.formularyDrugId != null && ingredients.length > 0,
+      };
+    });
+
+    const [patient, allergyRows] = await Promise.all([
+      this.patients.findById(doctorId, row.patientId),
+      this.patients.listAllergies(row.patientId),
+    ]);
+    const allergies = allergyRows.map((a) => a.substance);
+    const allergiesReviewed = allergies.length > 0 || (patient?.noKnownAllergies ?? false);
+
+    const allIngredients = [...new Set(safetyItems.flatMap((i) => i.ingredients))];
+    const interactions = await this.formulary.findInteractions(allIngredients);
+
+    const warnings = evaluateSafety({ items: safetyItems, allergies, allergiesReviewed, interactions });
+    return { warnings, requiresOverride: hasBlockingWarnings(warnings) };
+  }
+
+  /** draft → issued. Runs the safety gate, then freezes the record (ADR-9/12). */
+  async issue(
+    doctorId: number,
+    prescriptionId: number,
+    input: IssuePrescriptionInput = {},
+  ): Promise<PrescriptionResponse> {
     const row = await this.requirePrescription(doctorId, prescriptionId);
     if (row.status === "issued") throw new ConflictException("Prescription already issued");
     if (row.status === "cancelled") throw new ConflictException("Prescription is cancelled");
@@ -163,12 +220,29 @@ export class PrescriptionsService {
     if (items.length === 0) {
       throw new UnprocessableEntityException("Cannot issue a prescription with no items");
     }
+
+    // Safety gate: blocking warnings require an explicit override to proceed.
+    const report = await this.getSafety(doctorId, prescriptionId);
+    const overridden = report.requiresOverride && input.override === true;
+    if (report.requiresOverride && !input.override) {
+      throw new HttpException(
+        {
+          code: "safety_warnings",
+          message: "Resolve or override the safety warnings before issuing.",
+          warnings: report.warnings,
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
+
     await this.prescriptions.setStatus(doctorId, prescriptionId, "issued", new Date());
     await this.audit.record({
       actorDoctorId: doctorId,
-      action: "prescription.issue",
+      action: overridden ? "prescription.issue.override" : "prescription.issue",
       entity: "prescription",
       entityId: prescriptionId,
+      // Record what was overridden — a clinician consciously accepted these (ADR-12).
+      after: report.warnings.length > 0 ? { warnings: report.warnings } : undefined,
     });
     return this.getDetail(doctorId, prescriptionId, { audit: false });
   }

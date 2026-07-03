@@ -1,0 +1,1 @@
+ALTER TABLE "patient" ADD COLUMN "no_known_allergies" boolean DEFAULT false NOT NULL;

@@ -13,10 +13,12 @@ import {
 } from "@nestjs/common";
 import {
   createPrescriptionInput,
+  issuePrescriptionInput,
   listPrescriptionsQuery,
   prescriptionItemInput,
   updatePrescriptionInput,
   type CreatePrescriptionInput,
+  type IssuePrescriptionInput,
   type ListPrescriptionsQuery,
   type PrescriptionItemInput,
   type UpdatePrescriptionInput,
@@ -93,13 +95,23 @@ export class PrescriptionsController {
     await this.prescriptions.removeItem(doctor.doctorId, id, itemId);
   }
 
+  @ReadOnly()
+  @Get(":id/safety")
+  safety(
+    @CurrentDoctor() doctor: AuthenticatedDoctor,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.prescriptions.getSafety(doctor.doctorId, id);
+  }
+
   @Post(":id/issue")
   @HttpCode(200)
   issue(
     @CurrentDoctor() doctor: AuthenticatedDoctor,
     @Param("id", ParseIntPipe) id: number,
+    @Body(new ZodValidationPipe(issuePrescriptionInput)) body: IssuePrescriptionInput,
   ) {
-    return this.prescriptions.issue(doctor.doctorId, id);
+    return this.prescriptions.issue(doctor.doctorId, id, body);
   }
 
   @Post(":id/cancel")

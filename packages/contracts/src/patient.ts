@@ -18,6 +18,8 @@ export const createPatientInput = z.object({
   dob: isoDate.optional(),
   sex: sex.optional(),
   notes: z.string().max(2000).optional(),
+  /** Set true to affirm "reviewed, no known drug allergies" (ADR-12). */
+  noKnownAllergies: z.boolean().optional(),
 });
 export type CreatePatientInput = z.infer<typeof createPatientInput>;
 
@@ -61,6 +63,7 @@ export const patientResponse = z.object({
   dob: z.string().nullable(),
   sex: sex.nullable(),
   notes: z.string().nullable(),
+  noKnownAllergies: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

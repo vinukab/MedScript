@@ -44,6 +44,7 @@ export class PatientsService {
         dob: input.dob ?? null,
         sex: input.sex ?? null,
         notes: input.notes ?? null,
+        noKnownAllergies: input.noKnownAllergies ?? false,
       });
     } catch (err) {
       throw this.mapDuplicatePhone(err);
@@ -165,6 +166,9 @@ export class PatientsService {
         ...(input.dob !== undefined && { dob: input.dob ?? null }),
         ...(input.sex !== undefined && { sex: input.sex ?? null }),
         ...(input.notes !== undefined && { notes: input.notes ?? null }),
+        ...(input.noKnownAllergies !== undefined && {
+          noKnownAllergies: input.noKnownAllergies,
+        }),
       });
     } catch (err) {
       throw this.mapDuplicatePhone(err);
@@ -279,6 +283,7 @@ export class PatientsService {
       dob: p.dob,
       sex: p.sex,
       notes: p.notes,
+      noKnownAllergies: p.noKnownAllergies,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
     };

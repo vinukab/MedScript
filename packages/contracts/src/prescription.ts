@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { interactionSeverity } from "./formulary";
 
 export const prescriptionStatus = z.enum(["draft", "issued", "cancelled"]);
 export type PrescriptionStatus = z.infer<typeof prescriptionStatus>;
@@ -79,3 +80,29 @@ export const listPrescriptionsResponse = z.object({
   nextCursor: z.number().int().positive().nullable(),
 });
 export type ListPrescriptionsResponse = z.infer<typeof listPrescriptionsResponse>;
+
+// --- Safety engine (ADR-12) ---
+
+export const safetyCategory = z.enum(["allergy", "interaction", "duplicate", "advisory"]);
+export type SafetyCategory = z.infer<typeof safetyCategory>;
+
+export const safetyWarning = z.object({
+  category: safetyCategory,
+  severity: interactionSeverity,
+  message: z.string(),
+  detail: z.string().nullable(),
+});
+export type SafetyWarning = z.infer<typeof safetyWarning>;
+
+export const safetyReport = z.object({
+  warnings: z.array(safetyWarning),
+  /** True if any warning is serious enough to require an override to issue. */
+  requiresOverride: z.boolean(),
+});
+export type SafetyReport = z.infer<typeof safetyReport>;
+
+/** Issuing may pass override:true to proceed despite blocking warnings (audited). */
+export const issuePrescriptionInput = z.object({
+  override: z.boolean().optional(),
+});
+export type IssuePrescriptionInput = z.infer<typeof issuePrescriptionInput>;

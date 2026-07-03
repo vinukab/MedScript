@@ -23,6 +23,9 @@ importers:
       '@medscript/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@medscript/formulary':
+        specifier: workspace:*
+        version: link:../../packages/formulary
       '@nestjs/common':
         specifier: ^11.0.0
         version: 11.1.27(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -231,6 +234,12 @@ importers:
       drizzle-kit:
         specifier: ^0.30.0
         version: 0.30.6
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/formulary:
+    devDependencies:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

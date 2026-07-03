@@ -36,6 +36,20 @@
       "when": 1783052165846,
       "tag": "0004_many_orphan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1783062777061,
+      "tag": "0005_nervous_loa",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783064159070,
+      "tag": "0006_special_junta",
+      "breakpoints": true
     }
   ]
 }

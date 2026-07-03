@@ -5,3 +5,4 @@ export * from "./auth";
 export * from "./subscription";
 export * from "./patient";
 export * from "./prescription";
+export * from "./formulary";
