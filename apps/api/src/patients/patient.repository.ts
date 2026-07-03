@@ -1,13 +1,17 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, desc, eq, ilike, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 import {
   patient,
   patientAllergy,
   patientCondition,
+  prescription,
+  prescriptionItem,
   type Database,
   type Patient,
   type PatientAllergy,
   type PatientCondition,
+  type Prescription,
+  type PrescriptionItem,
   type NewPatient,
 } from "@medscript/db";
 import { DB } from "../db/db.module";
@@ -177,5 +181,46 @@ export class PatientRepository {
       )
       .returning();
     return row ?? null;
+  }
+
+  // --- Patient history (§6.2) ---
+  // Reads across the prescription tables live here (rather than importing the
+  // prescription repository) to keep the history self-contained in this module
+  // and avoid a circular dependency with PrescriptionsModule.
+
+  /**
+   * The patient's timeline: prescriptions that were actually issued (issued_at
+   * set), so drafts never appear but issued-then-cancelled ones do. Doctor-scoped,
+   * newest-first, cursor-paginated by prescription_id; fetches limit+1 for paging.
+   */
+  async listHistory(
+    doctorId: number,
+    patientId: number,
+    opts: { cursor?: number; limit: number },
+  ): Promise<Prescription[]> {
+    const conditions: SQL[] = [
+      eq(prescription.doctorId, doctorId),
+      eq(prescription.patientId, patientId),
+      isNull(prescription.deletedAt),
+      isNotNull(prescription.issuedAt),
+    ];
+    if (opts.cursor) conditions.push(lt(prescription.prescriptionId, opts.cursor));
+
+    return this.db
+      .select()
+      .from(prescription)
+      .where(and(...conditions))
+      .orderBy(desc(prescription.prescriptionId))
+      .limit(opts.limit + 1);
+  }
+
+  /** All items for the given prescriptions in one query (avoids N+1 on the timeline). */
+  async itemsForPrescriptions(prescriptionIds: number[]): Promise<PrescriptionItem[]> {
+    if (prescriptionIds.length === 0) return [];
+    return this.db
+      .select()
+      .from(prescriptionItem)
+      .where(inArray(prescriptionItem.prescriptionId, prescriptionIds))
+      .orderBy(prescriptionItem.createdAt);
   }
 }

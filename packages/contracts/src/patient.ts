@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { prescriptionStatus } from "./prescription";
 
 export const sex = z.enum(["male", "female", "other"]);
 export type Sex = z.infer<typeof sex>;
@@ -94,3 +95,40 @@ export const listPatientsResponse = z.object({
   nextCursor: z.number().int().positive().nullable(),
 });
 export type ListPatientsResponse = z.infer<typeof listPatientsResponse>;
+
+// --- Patient history timeline (§6.2) ---
+
+/** A prescribed drug as shown on the timeline (display-oriented subset). */
+export const historyMedicine = z.object({
+  name: z.string(),
+  dose: z.string().nullable(),
+  doseUnit: z.string().nullable(),
+  frequency: z.string().nullable(),
+  route: z.string().nullable(),
+  duration: z.string().nullable(),
+  instructions: z.string().nullable(),
+});
+export type HistoryMedicine = z.infer<typeof historyMedicine>;
+
+/** One timeline entry. `type` leaves room for non-prescription events later. */
+export const historyEntry = z.object({
+  type: z.literal("prescription"),
+  prescriptionId: z.number().int().positive(),
+  status: prescriptionStatus,
+  issuedAt: z.string().nullable(),
+  diagnosis: z.string().nullable(),
+  medicines: z.array(historyMedicine),
+});
+export type HistoryEntry = z.infer<typeof historyEntry>;
+
+export const patientHistoryQuery = z.object({
+  cursor: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type PatientHistoryQuery = z.infer<typeof patientHistoryQuery>;
+
+export const patientHistoryResponse = z.object({
+  items: z.array(historyEntry),
+  nextCursor: z.number().int().positive().nullable(),
+});
+export type PatientHistoryResponse = z.infer<typeof patientHistoryResponse>;

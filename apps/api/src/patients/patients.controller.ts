@@ -16,12 +16,14 @@ import {
   createConditionInput,
   createPatientInput,
   listPatientsQuery,
+  patientHistoryQuery,
   updateConditionInput,
   updatePatientInput,
   type CreateAllergyInput,
   type CreateConditionInput,
   type CreatePatientInput,
   type ListPatientsQuery,
+  type PatientHistoryQuery,
   type UpdateConditionInput,
   type UpdatePatientInput,
 } from "@medscript/contracts";
@@ -67,6 +69,16 @@ export class PatientsController {
     @Param("id", ParseIntPipe) id: number,
   ) {
     return this.patients.getDetail(doctor.doctorId, id);
+  }
+
+  @ReadOnly()
+  @Get(":id/history")
+  history(
+    @CurrentDoctor() doctor: AuthenticatedDoctor,
+    @Param("id", ParseIntPipe) id: number,
+    @Query(new ZodValidationPipe(patientHistoryQuery)) query: PatientHistoryQuery,
+  ) {
+    return this.patients.getHistory(doctor.doctorId, id, query);
   }
 
   @Patch(":id")

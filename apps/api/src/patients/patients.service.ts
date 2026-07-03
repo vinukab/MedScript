@@ -3,6 +3,7 @@ import type {
   Patient,
   PatientAllergy,
   PatientCondition,
+  PrescriptionItem,
 } from "@medscript/db";
 import type {
   AllergyResponse,
@@ -13,6 +14,8 @@ import type {
   ListPatientsQuery,
   ListPatientsResponse,
   PatientDetailResponse,
+  PatientHistoryQuery,
+  PatientHistoryResponse,
   PatientResponse,
   UpdateConditionInput,
   UpdatePatientInput,
@@ -87,6 +90,64 @@ export class PatientsService {
       ...this.toResponse(row),
       allergies: allergies.map((a) => this.toAllergy(a)),
       conditions: conditions.map((c) => this.toCondition(c)),
+    };
+  }
+
+  /**
+   * The patient's prescription timeline, newest-first (§6.2). Items for the whole
+   * page are fetched in one query and grouped in memory (no N+1). Every read is
+   * audited — health-record access must be traceable (ADR-10).
+   */
+  async getHistory(
+    doctorId: number,
+    patientId: number,
+    query: PatientHistoryQuery,
+  ): Promise<PatientHistoryResponse> {
+    await this.requirePatient(doctorId, patientId);
+
+    const rows = await this.patients.listHistory(doctorId, patientId, {
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+
+    const items = await this.patients.itemsForPrescriptions(
+      page.map((p) => p.prescriptionId),
+    );
+    const byPrescription = new Map<number, PrescriptionItem[]>();
+    for (const item of items) {
+      const list = byPrescription.get(item.prescriptionId) ?? [];
+      list.push(item);
+      byPrescription.set(item.prescriptionId, list);
+    }
+
+    await this.audit.record({
+      actorDoctorId: doctorId,
+      action: "patient.history.read",
+      entity: "patient",
+      entityId: patientId,
+    });
+
+    const last = page.at(-1);
+    return {
+      items: page.map((p) => ({
+        type: "prescription" as const,
+        prescriptionId: p.prescriptionId,
+        status: p.status,
+        issuedAt: p.issuedAt ? p.issuedAt.toISOString() : null,
+        diagnosis: p.diagnosis,
+        medicines: (byPrescription.get(p.prescriptionId) ?? []).map((i) => ({
+          name: i.freeTextDrug ?? "",
+          dose: i.dose,
+          doseUnit: i.doseUnit,
+          frequency: i.frequency,
+          route: i.route,
+          duration: i.duration,
+          instructions: i.instructions,
+        })),
+      })),
+      nextCursor: hasMore && last ? last.prescriptionId : null,
     };
   }
 
