@@ -3,11 +3,11 @@ import {
   LayoutDashboard,
   FilePlus,
   User,
+  Users,
   LogOut,
   Stethoscope,
   ChevronLeft,
   Menu,
-  Pill,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -23,9 +23,9 @@ interface DashboardSidebarProps {
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
+  { icon: Users, label: "Patients", path: "/dashboard/patients" },
   { icon: FilePlus, label: "New Prescription", path: "/dashboard/new" },
   { icon: User, label: "Profile", path: "/dashboard/profile" },
-  { icon: Pill, label: "Add Medicines", path: "/dashboard/medicines" },
 ];
 
 const DashboardSidebar = ({
@@ -113,7 +113,10 @@ const DashboardSidebar = ({
 
         <nav className="flex-1 p-3 space-y-3 overflow-hidden">
           {menuItems.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive =
+              item.path === "/dashboard"
+                ? location.pathname === "/dashboard"
+                : location.pathname.startsWith(item.path);
             return (
               <Link
                 key={item.path}

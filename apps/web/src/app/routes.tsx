@@ -3,10 +3,13 @@ import Landing from "../pages/landing";
 import Auth from "../pages/auth";
 import ForgotPassword from "../pages/forgotPassword";
 import ResetPassword from "../pages/resetPassword";
+import VerifyEmail from "../pages/verifyEmail";
 import Dashboard from "../pages/dashboard";
+import Patients from "../pages/patients";
+import PatientDetail from "../pages/patientDetail";
 import NewPrescription from "../pages/newPrescription";
+import PrescriptionDetail from "../pages/prescriptionDetail";
 import Profile from "@/pages/profile";
-import Medicines from "@/pages/medicines";
 import AccountActivation from "@/pages/accountActivation";
 import PaymentSuccess from "@/pages/paymentSuccess";
 import PaymentCancelled from "@/pages/paymentCancelled";
@@ -24,6 +27,7 @@ export default function AppRoutes() {
         <Route path="/auth" element={<Auth />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/account-activation" element={<AccountActivation />} />
         <Route path="/payment-success" element={<PaymentSuccess />} />
         <Route path="/payment-cancelled" element={<PaymentCancelled />} />
@@ -33,9 +37,11 @@ export default function AppRoutes() {
         <Route element={<ProtectedRoutes />}>
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="patients" element={<Patients />} />
+            <Route path="patients/:id" element={<PatientDetail />} />
             <Route path="new" element={<NewPrescription />} />
+            <Route path="prescriptions/:id" element={<PrescriptionDetail />} />
             <Route path="profile" element={<Profile />} />
-            <Route path="medicines" element={<Medicines />} />
           </Route>
         </Route>
       </Routes>

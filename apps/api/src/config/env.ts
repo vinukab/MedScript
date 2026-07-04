@@ -21,6 +21,16 @@ export const envSchema = z.object({
   MAIL_FROM: z.string().default("MedScript <hello@medscript.lk>"),
   FRONTEND_URL: z.string().default("http://localhost:5173"),
   EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().default(24),
+
+  // PayHere activation payment (same config keys as the prototype). Optional —
+  // when creds are unset, activation returns 503 (graceful, like mail).
+  PAYHERE_MERCHANT_ID: z.string().optional(),
+  PAYHERE_MERCHANT_SECRET: z.string().optional(),
+  PAYHERE_MODE: z.enum(["sandbox", "live"]).default("sandbox"),
+  PAYHERE_CURRENCY: z.string().default("LKR"),
+  ACCOUNT_ACTIVATION_FEE: z.string().default("75000"),
+  // API's own public base URL — PayHere calls ${BACKEND_URL}/payment/notify.
+  BACKEND_URL: z.string().default("http://localhost:4000"),
 });
 
 export type Env = z.infer<typeof envSchema>;

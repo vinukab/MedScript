@@ -59,7 +59,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     refreshPromiseRef.current = (async () => {
       try {
         const res = await api.post(
-          "/auth/refresh-token",
+          "/auth/refresh",
           {},
           { withCredentials: true, _retry: true } as any,
         );
@@ -112,6 +112,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       async (error) => {
         const originalRequest = error.config as configAuthHeader;
 
+        // Trial lapsed on a write → 402 (ADR-20); route to activation.
+        if (
+          error.response?.status === 402 &&
+          error.response?.data?.code === "trial_expired" &&
+          window.location.pathname !== "/account-activation"
+        ) {
+          window.location.assign("/account-activation");
+          return Promise.reject(error);
+        }
+
         if (error.response?.status === 401 && !originalRequest._retry) {
           originalRequest._retry = true;
 
@@ -140,7 +150,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (token && token !== "initializing") {
       const fetchMe = async () => {
         try {
-          const response = await api.get("/doctor");
+          const response = await api.get("/auth/me");
           setUser(response.data);
         } catch (error) {
           console.error("Failed to fetch user profile", error);
@@ -179,7 +189,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const signup = async (props: SignUpData) => {
-    const res = await api.post("/auth/signup", props, {
+    // Map the form's snake_case fields to the API contract (camelCase, ADR-2).
+    const payload = {
+      name: props.name,
+      email: props.email,
+      password: props.password,
+      medicalRegNo: props.medical_reg_no,
+      qualification: props.qualification || undefined,
+      phoneNumber: props.phone_number || undefined,
+      clinicName: props.clinic_name || undefined,
+      clinicAddress: props.clinic_address || undefined,
+    };
+    const res = await api.post("/auth/signup", payload, {
       withCredentials: true,
     });
     const newToken = res.data.token;
@@ -189,7 +210,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const refreshUser = async () => {
     try {
-      const response = await api.get("/doctor");
+      const response = await api.get("/auth/me");
       setUser(response.data);
     } catch (error) {
       console.error("Failed to refresh user profile", error);

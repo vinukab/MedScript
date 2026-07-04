@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import DashboardSidebar from "@/components/dashboard/dashboardSidebar";
 import DashboardHeader from "@/components/dashboard/dashBoardHeader";
+import { TrialBanner } from "@/components/dashboard/trialBanner";
 
 const DashboardLayout = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
@@ -45,6 +46,7 @@ const DashboardLayout = () => {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />
+        <TrialBanner />
         <main className="p-4 md:p-6">
           <Outlet context={{ searchQuery, setSearchQuery }} />
         </main>

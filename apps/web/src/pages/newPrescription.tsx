@@ -1,392 +1,426 @@
-import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import PatientInfo from "@/components/prescription/patientInfo";
-import MedicineList, {
-  type Medicine,
-} from "@/components/prescription/medicineList";
-import AddMedicineForm from "@/components/prescription/addMedicineForm";
-import PrescriptionPreview from "@/components/prescription/prescriptionPreview";
-import PrescriptionModal from "@/components/models/prescriptionModal";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, X, Trash2, User, Search, FileCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Plus,
-  Eye,
-  Printer,
-  Save,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  Pill,
-  ClipboardList,
-} from "lucide-react";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/use-auth";
-import api from "@/lib/api";
-import { useReactToPrint } from "react-to-print";
+import { formularyApi, patientsApi, prescriptionsApi } from "@/lib/apiClient";
+import { Autocomplete, type AutocompleteOption } from "@/components/ui/autocomplete";
+import { SafetyReport } from "@/components/prescription/SafetyReport";
+import { PatientForm } from "@/components/patients/PatientForm";
 
-const steps = [
-  { id: 1, label: "Patient Info", icon: FileText },
-  { id: 2, label: "Medicines", icon: Pill },
-  { id: 3, label: "Review", icon: ClipboardList },
+// Preset dropdowns (prototype UX) — selectable, but still free-text-editable.
+const FREQUENCIES = [
+  "Once daily (OD)",
+  "Twice daily (BD)",
+  "Three times daily (TDS)",
+  "Four times daily (QDS)",
+  "At night (nocte)",
+  "As needed (SOS)",
 ];
+const UNITS = ["mg", "g", "mcg", "ml", "tablet", "capsule", "drops", "units"];
+const ROUTES = ["Oral", "Sublingual", "IV", "IM", "SC", "Topical", "Inhaled", "Rectal", "Nasal", "Ophthalmic"];
+const toOptions = (values: string[]): AutocompleteOption[] =>
+  values.map((v, i) => ({ id: i + 1, value: v, label: v }));
+const frequencyOptions = toOptions(FREQUENCIES);
+const unitOptions = toOptions(UNITS);
+const routeOptions = toOptions(ROUTES);
+const byId = (values: string[]) => new Map(values.map((v, i) => [i + 1, v]));
+const freqById = byId(FREQUENCIES);
+const unitById = byId(UNITS);
+const routeById = byId(ROUTES);
+
+const emptyItem = {
+  drugName: "",
+  drugId: null as number | null,
+  dose: "",
+  doseUnit: "",
+  frequency: "",
+  route: "",
+  duration: "",
+  instructions: "",
+};
 
 const NewPrescription = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user } = useAuth();
-  const printRef = useRef<HTMLDivElement>(null);
-  const [currentStep, setCurrentStep] = useState(1);
-  const [showAddMedicine, setShowAddMedicine] = useState(false);
-  const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
-  const handlePrint = useReactToPrint({ contentRef: printRef });
-  const [isSaving, setIsSaving] = useState(false);
+  const qc = useQueryClient();
+  const [params] = useSearchParams();
 
-  const [patientData, setPatientData] = useState<{
-    name: string;
-    phone?: string;
-    age?: string | number;
-    gender?: string;
-    diagnosis: string;
-  }>({
-    name: "",
-    phone: undefined,
-    age: undefined,
-    gender: undefined,
-    diagnosis: "",
+  const [patient, setPatient] = useState<{ id: number; name: string } | null>(null);
+  const [draftId, setDraftId] = useState<number | null>(Number(params.get("draftId")) || null);
+  const [diagnosis, setDiagnosis] = useState("");
+  const [item, setItem] = useState(emptyItem);
+  const [overrideOpen, setOverrideOpen] = useState(false);
+
+  // Cache id→name from the latest formulary search so a selection can resolve
+  // the drug name (the Autocomplete's onChange only hands back the option id).
+  const drugCache = useRef<Map<number, string>>(new Map());
+  const searchDrugs = useCallback(async (q: string): Promise<AutocompleteOption[]> => {
+    const res = await formularyApi.search(q, 8);
+    res.items.forEach((d) => drugCache.current.set(d.id, d.name));
+    return res.items.map((d) => ({
+      id: d.id,
+      value: d.name,
+      label: d.name,
+      subtitle: d.strengths.join(", "),
+    }));
+  }, []);
+
+  const onErr = (e: any) =>
+    toast({ title: "Something went wrong", description: e?.response?.data?.message });
+
+  const createDraft = useMutation({
+    mutationFn: (patientId: number) => prescriptionsApi.create({ patientId }),
+    onSuccess: (rx) => setDraftId(rx.prescriptionId),
+    onError: onErr,
   });
 
-  const [medicines, setMedicines] = useState<Medicine[]>([]);
-  // const [advice, setAdvice] = useState("");
-  // const [followUp, setFollowUp] = useState("");
-  const [prescription_id, setPrescriptionId] = useState<number | null>(null);
-
-  const handleAddMedicine = (medicine: Medicine) => {
-    if (editingMedicine) {
-      // Update existing medicine
-      setMedicines((prev) =>
-        prev.map((m) =>
-          m.id === editingMedicine.id ? { ...medicine, id: m.id } : m
-        )
-      );
-      setEditingMedicine(null);
-    } else {
-      // Add new medicine if no matching id
-      if (!medicines.some((m) => m.id === medicine.id)) {
-        const newMedicine: Medicine = {
-          ...medicine
-        };
-        setMedicines((prev) => [...prev, newMedicine]);
-      }
-      else {
-        // If id exists, update that medicine
-        setMedicines((prev) =>
-          prev.map((m) =>
-            m.id === medicine.id ? { ...medicine } : m
-          )
-        );
-        // notify user
-        toast({
-          title: "Medicine Updated",
-          description: `The medicine "${medicine.name}" has been updated.`,
-        });
-      }
-    }
-    setShowAddMedicine(false);
-  };
-
-  const handleEditMedicine = (id: number) => {
-    const medicine = medicines.find((m) => m.id === id);
-    if (medicine) {
-      setEditingMedicine(medicine);
-      setShowAddMedicine(true);
-    }
-  };
-
-  const handleRemoveMedicine = (id: number) => {
-    setMedicines((prev) => prev.filter((m) => m.id !== id));
-  };
-
-  const handleCancelForm = () => {
-    setShowAddMedicine(false);
-    setEditingMedicine(null);
-  };
-
-  const handleSave = async () => {
-    setIsSaving(true);
-    // Prescription create or update
-    try {
-      const new_pres_id = await saveState(prescription_id, setPrescriptionId, patientData);
-      // attach medicines
-      for (const medicine of medicines) {
-        const itemData = {
-          medicine_id: medicine.medicine_id,
-          temporary_medicine: medicine.name,
-          dosage: medicine.dosage,
-          unit: medicine.unit,
-          frequency: medicine.frequency,
-          duration: medicine.duration,
-          instructions: medicine.instructions,
-        };
-        await api.post(`/prescriptions/${new_pres_id}/items`, { ...itemData });
-      }
-      toast({
-        title: "Prescription Saved",
-        description: `Prescription for ${patientData.name} has been saved successfully.`,
-      });
-      navigate("/dashboard");
-    } catch (error) {
-      console.error("Error saving prescription:", error);
-      toast({
-        title: "Error",
-        description:
-          "There was an error saving the prescription. Please try again.",
-        variant: "destructive",
+  // Support ?patientId= (e.g. "New prescription" from a patient page).
+  useEffect(() => {
+    const pid = Number(params.get("patientId"));
+    if (pid && !patient) {
+      patientsApi.get(pid).then((p) => {
+        setPatient({ id: p.patientId, name: p.name });
+        createDraft.mutate(p.patientId);
       });
     }
-    finally {
-      setIsSaving(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const detailKey = ["prescription", draftId];
+  const safetyKey = ["prescription", draftId, "safety"];
+  const { data: rx } = useQuery({
+    queryKey: detailKey,
+    queryFn: () => prescriptionsApi.get(draftId!),
+    enabled: !!draftId,
+  });
+  const { data: safety } = useQuery({
+    queryKey: safetyKey,
+    queryFn: () => prescriptionsApi.safety(draftId!),
+    enabled: !!draftId,
+  });
+
+  useEffect(() => {
+    if (rx) setDiagnosis(rx.diagnosis ?? "");
+    // Resuming a draft (e.g. a repeat): derive the patient header from the draft.
+    if (rx && !patient) {
+      patientsApi.get(rx.patientId).then((p) => setPatient({ id: p.patientId, name: p.name }));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rx?.prescriptionId]);
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: detailKey });
+    qc.invalidateQueries({ queryKey: safetyKey });
   };
 
-  const canProceed = (step: number) => {
-    if (step === 1) {
-      return patientData.name;
-    }
-    if (step === 2) {
-      return medicines.length > 0;
-    }
-    return true;
+  const saveDiagnosis = useMutation({
+    mutationFn: (value: string) => prescriptionsApi.update(draftId!, { diagnosis: value || null }),
+    onSuccess: refresh,
+    onError: onErr,
+  });
+  const addItem = useMutation({
+    mutationFn: () =>
+      prescriptionsApi.addItem(draftId!, {
+        formularyDrugId: item.drugId ?? undefined,
+        freeTextDrug: item.drugName.trim(),
+        dose: item.dose || undefined,
+        doseUnit: item.doseUnit || undefined,
+        frequency: item.frequency || undefined,
+        route: item.route || undefined,
+        duration: item.duration || undefined,
+        instructions: item.instructions || undefined,
+      }),
+    onSuccess: () => {
+      setItem(emptyItem);
+      refresh();
+    },
+    onError: onErr,
+  });
+  const removeItem = useMutation({
+    mutationFn: (itemId: string) => prescriptionsApi.removeItem(draftId!, itemId),
+    onSuccess: refresh,
+    onError: onErr,
+  });
+  const issue = useMutation({
+    mutationFn: (override: boolean) =>
+      prescriptionsApi.issue(draftId!, override ? { override: true } : {}),
+    onSuccess: (rxOut) => {
+      setOverrideOpen(false);
+      toast({ title: "Prescription issued" });
+      navigate(`/dashboard/prescriptions/${rxOut.prescriptionId}`);
+    },
+    onError: (e: any) => {
+      if (e?.response?.data?.code === "safety_warnings") setOverrideOpen(true);
+      else onErr(e);
+    },
+  });
+
+  const handleIssue = () => {
+    if (safety?.requiresOverride) setOverrideOpen(true);
+    else issue.mutate(false);
   };
 
-  const canAccessStep = (stepId: number) => {
-    // Step 1 is always accessible
-    if (stepId === 1) return true;
+  if (!draftId && !patient) {
+    return <PatientPicker onPick={(p) => { setPatient(p); createDraft.mutate(p.id); }} />;
+  }
+  if (!draftId || !patient) return <p className="text-muted-foreground">Starting prescription…</p>;
 
-    // For any other step, all previous steps must be able to proceed
-    for (let i = 1; i < stepId; i++) {
-      if (!canProceed(i)) return false;
-    }
-    return true;
-  };
+  const items = rx?.items ?? [];
 
   return (
-    <>
-      <main>
-        <div className="max-w-4xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
-            <div>
-              <h1 className="text-xl md:text-2xl font-bold text-foreground">
-                New Prescription
-              </h1>
-              <p className="text-sm md:text-base text-muted-foreground">
-                Create a new prescription for your patient
-              </p>
-            </div>
-            <div className="flex gap-2 md:gap-3">
-              <Button
-                variant="outline"
-                onClick={() => setShowPreview(true)}
-                className="text-sm md:text-base"
-              >
-                <Eye className="w-4 h-4" />
-                <span className="hidden sm:inline">Preview</span>
-              </Button>
-            </div>
-          </div>
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">New prescription</h1>
+        <p className="text-muted-foreground text-sm flex items-center gap-1">
+          <User className="w-4 h-4" /> {patient.name}
+        </p>
+      </div>
 
-          {/* Steps Indicator */}
-          <div className="flex items-center justify-center mb-6 md:mb-8 overflow-x-auto">
-            {steps.map((step, index) => (
-              <div key={step.id} className="flex items-center">
-                <button
-                  onClick={() => canAccessStep(step.id) && setCurrentStep(step.id)}
-                  disabled={!canAccessStep(step.id)}
-                  className={cn(
-                    "flex items-center gap-2 px-3 md:px-4 py-2 rounded-lg transition-colors whitespace-nowrap",
-                    currentStep === step.id
-                      ? "bg-primary text-primary-foreground"
-                      : currentStep > step.id
-                        ? "bg-success/10 text-success"
-                        : canAccessStep(step.id)
-                          ? "bg-secondary text-muted-foreground hover:bg-secondary/80 cursor-pointer"
-                          : "bg-secondary/50 text-muted-foreground/50 cursor-not-allowed"
-                  )}
-                >
-                  <step.icon className="w-4 h-4" />
-                  <span className="hidden sm:inline font-medium text-sm md:text-base">
-                    {step.label}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Diagnosis</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Input
+            value={diagnosis}
+            onChange={(e) => setDiagnosis(e.target.value)}
+            onBlur={() => rx && diagnosis !== (rx.diagnosis ?? "") && saveDiagnosis.mutate(diagnosis)}
+            placeholder="e.g. Hypertension"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Medicines</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {items.length > 0 && (
+            <ul className="divide-y">
+              {items.map((it) => (
+                <li key={it.id} className="flex items-center justify-between py-2 text-sm">
+                  <span>
+                    <span className="font-medium">{it.freeTextDrug}</span>{" "}
+                    <span className="text-muted-foreground">
+                      {[it.dose && `${it.dose}${it.doseUnit ?? ""}`, it.frequency, it.route, it.duration]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
-                </button>
-                {index < steps.length - 1 && (
-                  <div
-                    className={cn(
-                      "w-8 md:w-12 h-0.5 mx-1 md:mx-2",
-                      currentStep > step.id ? "bg-success" : "bg-border"
-                    )}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* Step Content */}
-          {currentStep === 1 && (
-            <PatientInfo data={patientData} onChange={setPatientData} />
-          )}
-
-          {currentStep === 2 && (
-            <div className="bg-card rounded-xl border border-border p-4 md:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                <h3 className="font-semibold text-foreground flex items-center gap-2">
-                  <Pill className="w-5 h-5 text-primary" />
-                  Medicines ({medicines.length})
-                </h3>
-                {!showAddMedicine && (
-                  <Button
-                    onClick={() => setShowAddMedicine(true)}
-                    className="w-full sm:w-auto"
+                  <button
+                    onClick={() => removeItem.mutate(it.id)}
+                    className="text-muted-foreground hover:text-destructive"
                   >
-                    <Plus className="w-4 h-4" />
-                    Add Medicine
-                  </Button>
-                )}
-              </div>
-
-              {showAddMedicine ? (
-                <AddMedicineForm
-                  onAdd={handleAddMedicine}
-                  onCancel={handleCancelForm}
-                  editData={editingMedicine || undefined}
-                />
-              ) : (
-                <MedicineList
-                  medicines={medicines}
-                  onRemove={handleRemoveMedicine}
-                  onEdit={handleEditMedicine}
-                />
-              )}
-            </div>
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
 
-          {currentStep === 3 && (
-            <div className="space-y-6">
-              <PrescriptionPreview
-                ref={printRef}
-                doctor={
-                  user || {
-                    name: "Dr.",
-                    medical_reg_no: "",
-                    hospital_or_clinic_name: "",
-                  }
-                }
-                patient={patientData}
-                medicines={medicines}
+          <div className="space-y-2 rounded-md border p-3">
+            <Label>Add medicine</Label>
+            <Autocomplete
+              onSearch={searchDrugs}
+              minSearchLength={2}
+              value={item.drugName}
+              placeholder="Search drug (e.g. Amoxicillin) — or type a free-text name"
+              onInputChange={(v) => setItem((p) => ({ ...p, drugName: v, drugId: null }))}
+              onChange={(id) =>
+                setItem((p) => ({ ...p, drugId: id, drugName: drugCache.current.get(id) ?? p.drugName }))
+              }
+            />
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <Input placeholder="Dose (5)" value={item.dose} onChange={(e) => setItem((p) => ({ ...p, dose: e.target.value }))} />
+              <Autocomplete
+                options={unitOptions}
+                value={item.doseUnit}
+                placeholder="Unit (mg)"
+                onInputChange={(v) => setItem((p) => ({ ...p, doseUnit: v }))}
+                onChange={(id) => setItem((p) => ({ ...p, doseUnit: unitById.get(id) ?? p.doseUnit }))}
               />
-            </div>
-          )}
-
-          {/* Navigation */}
-          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between mt-6 md:mt-8">
-            <Button
-              variant="outline"
-              onClick={() => setCurrentStep((prev) => Math.max(1, prev - 1))}
-              disabled={currentStep === 1}
-              className="w-full sm:w-auto"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Previous
-            </Button>
-
-            {currentStep < 3 ? (
-              <Button
-                onClick={() => setCurrentStep((prev) => Math.min(3, prev + 1))}
-                disabled={!canProceed(currentStep)}
-                className="w-full sm:w-auto"
-              >
-                Next
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            ) : (
-              <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-                <Button
-                  variant="outline"
-                  onClick={handlePrint}
-                  className="w-full sm:w-auto"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print
-                </Button>
-                <Button
-                  variant="hero"
-                  onClick={handleSave}
-                  className="w-full sm:w-auto"
-                  disabled={isSaving}
-                >
-                  <Save className="w-4 h-4" />
-                  {isSaving ? "Saving..." : "Save Prescription"}
-                </Button>
+              <Autocomplete
+                options={frequencyOptions}
+                value={item.frequency}
+                placeholder="Frequency"
+                onInputChange={(v) => setItem((p) => ({ ...p, frequency: v }))}
+                onChange={(id) => setItem((p) => ({ ...p, frequency: freqById.get(id) ?? p.frequency }))}
+              />
+              <Autocomplete
+                options={routeOptions}
+                value={item.route}
+                placeholder="Route (oral)"
+                onInputChange={(v) => setItem((p) => ({ ...p, route: v }))}
+                onChange={(id) => setItem((p) => ({ ...p, route: routeById.get(id) ?? p.route }))}
+              />
+              <div className="flex gap-2 items-center">
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="Duration"
+                  value={item.duration.replace(/\D/g, "")}
+                  onChange={(e) =>
+                    setItem((p) => ({ ...p, duration: e.target.value ? `${e.target.value} days` : "" }))
+                  }
+                />
+                <span className="text-sm text-muted-foreground">days</span>
               </div>
-            )}
+            </div>
+            <Textarea
+              placeholder="Instructions (optional)"
+              rows={1}
+              value={item.instructions}
+              onChange={(e) => setItem((p) => ({ ...p, instructions: e.target.value }))}
+            />
+            <Button onClick={() => addItem.mutate()} disabled={!item.drugName.trim() || addItem.isPending}>
+              <Plus className="w-4 h-4" /> Add medicine
+            </Button>
           </div>
-        </div>
-      </main >
+        </CardContent>
+      </Card>
 
-      <PrescriptionModal
-        isOpen={showPreview}
-        onClose={() => setShowPreview(false)}
-        doctor={
-          user || {
-            name: "Dr. ",
-            medical_reg_no: "",
-            hospital_or_clinic_name: "",
-          }
-        }
-        patient={patientData}
-        medicines={medicines}
-      />
-    </>
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Safety check</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <SafetyReport report={safety} />
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button variant="hero" size="lg" onClick={handleIssue} disabled={items.length === 0 || issue.isPending}>
+          <FileCheck className="w-5 h-5" /> Issue prescription
+        </Button>
+      </div>
+
+      <Dialog open={overrideOpen} onOpenChange={setOverrideOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Safety warnings</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This prescription has warnings that should be reviewed. Issue anyway?
+          </p>
+          <SafetyReport report={safety} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOverrideOpen(false)}>
+              <X className="w-4 h-4" /> Cancel
+            </Button>
+            <Button variant="destructive" onClick={() => issue.mutate(true)} disabled={issue.isPending}>
+              Issue anyway
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 };
 
-export default NewPrescription;
-async function saveState(
-  prescription_id: number | null,
-  setPrescriptionId: React.Dispatch<React.SetStateAction<number | null>>,
-  patientData: {
-    name: string;
-    phone?: string;
-    age?: string | number;
-    gender?: string;
-    diagnosis: string;
-  }
-): Promise<number | null> {
-  let id: number | null = prescription_id;
-  if (!id) {
-    // Create new prescription
-    const response = await api.post("/prescriptions", {});
-    setPrescriptionId(response.data.prescription_id);
-    id = response.data.prescription_id;
-  }
-  // upsert patient
-  const patientResponse = await api.put(`/patients`, {
-    patient_name: patientData.name,
-    patient_phone: patientData.phone,
-    patient_age: patientData.age,
-    patient_gender: patientData.gender,
+/**
+ * Patient step: search a returning patient (so their history carries over) or add
+ * a new one inline — the doctor never has to leave the prescription flow.
+ */
+function PatientPicker({ onPick }: { onPick: (p: { id: number; name: string }) => void }) {
+  const { toast } = useToast();
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [newOpen, setNewOpen] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const { data } = useQuery({
+    queryKey: ["patients", search],
+    queryFn: () => patientsApi.list({ search: search || undefined, limit: 10 }),
   });
-  const patient_id = patientResponse.data.patient_id;
-  if (!patient_id) {
-    throw new Error("Failed to create or update patient.");
-  }
-  // update prescription
-  await api.put(`/prescriptions/${id}`, {
-    patient_id,
-    diagnosis: patientData.diagnosis,
+  const patients = data?.items ?? [];
+
+  const create = useMutation({
+    mutationFn: patientsApi.create,
+    onSuccess: (p) => {
+      setNewOpen(false);
+      onPick({ id: p.patientId, name: p.name });
+    },
+    onError: (e: any) =>
+      toast({ title: "Could not add patient", description: e?.response?.data?.message }),
   });
-  // issue the prescription
-  await api.post(`/prescriptions/${id}/issue`);
-  return id;
+
+  return (
+    <div className="max-w-xl mx-auto space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold">New prescription</h1>
+        <p className="text-muted-foreground text-sm">
+          Find a returning patient, or add a new one.
+        </p>
+      </div>
+
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or phone" className="pl-9" />
+        </div>
+        <Button variant="hero" onClick={() => setNewOpen(true)}>
+          <Plus className="w-4 h-4" /> New patient
+        </Button>
+      </div>
+
+      <div className="space-y-2">
+        {patients.map((p) => (
+          <Card
+            key={p.patientId}
+            className="flex items-center gap-3 p-3 cursor-pointer hover:bg-secondary/50"
+            onClick={() => onPick({ id: p.patientId, name: p.name })}
+          >
+            <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
+              <User className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="font-medium text-sm">{p.name}</p>
+              <p className="text-xs text-muted-foreground">{p.phone ?? "No phone"}</p>
+            </div>
+          </Card>
+        ))}
+        {search && patients.length === 0 && (
+          <button
+            onClick={() => setNewOpen(true)}
+            className="w-full text-left text-sm text-primary hover:underline px-1"
+          >
+            No match — add “{q.trim()}” as a new patient
+          </button>
+        )}
+      </div>
+
+      <Dialog open={newOpen} onOpenChange={setNewOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New patient</DialogTitle>
+          </DialogHeader>
+          <PatientForm
+            submitLabel="Add & continue"
+            submitting={create.isPending}
+            initial={{ name: q.trim() }}
+            onSubmit={(v) => create.mutate(v)}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }
+
+export default NewPrescription;

@@ -3,6 +3,7 @@ import { and, desc, eq, isNull, lt, sql, type SQL } from "drizzle-orm";
 import {
   prescription,
   prescriptionItem,
+  patient,
   type Database,
   type Prescription,
   type PrescriptionItem,
@@ -12,6 +13,7 @@ import { DB } from "../db/db.module";
 type PrescriptionStatus = Prescription["status"];
 
 export interface PrescriptionSummaryRow extends Prescription {
+  patientName: string;
   itemCount: number;
 }
 
@@ -93,15 +95,17 @@ export class PrescriptionRepository {
         createdAt: prescription.createdAt,
         updatedAt: prescription.updatedAt,
         deletedAt: prescription.deletedAt,
+        patientName: patient.name,
         itemCount: sql<number>`count(${prescriptionItem.id})`.mapWith(Number),
       })
       .from(prescription)
+      .innerJoin(patient, eq(patient.patientId, prescription.patientId))
       .leftJoin(
         prescriptionItem,
         eq(prescriptionItem.prescriptionId, prescription.prescriptionId),
       )
       .where(and(...conditions))
-      .groupBy(prescription.prescriptionId)
+      .groupBy(prescription.prescriptionId, patient.name)
       .orderBy(desc(prescription.prescriptionId))
       .limit(opts.limit + 1);
   }

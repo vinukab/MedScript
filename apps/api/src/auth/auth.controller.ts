@@ -94,4 +94,10 @@ export class AuthController {
   me(@CurrentDoctor() doctor: AuthenticatedDoctor) {
     return this.auth.me(doctor.doctorId);
   }
+
+  @UseGuards(AuthGuard)
+  @Get("profile")
+  profile(@CurrentDoctor() doctor: AuthenticatedDoctor) {
+    return this.auth.getProfile(doctor.doctorId);
+  }
 }

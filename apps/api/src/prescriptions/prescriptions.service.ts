@@ -103,6 +103,7 @@ export class PrescriptionsService {
       items: page.map((r) => ({
         prescriptionId: r.prescriptionId,
         patientId: r.patientId,
+        patientName: r.patientName,
         diagnosis: r.diagnosis,
         status: r.status,
         issuedAt: r.issuedAt ? r.issuedAt.toISOString() : null,

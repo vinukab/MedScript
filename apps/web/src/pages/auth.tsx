@@ -62,7 +62,7 @@ const Auth = () => {
         });
         navigate("/dashboard");
       } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "Invalid email or password. Please try again.";
+        const errorMessage = error?.response?.data?.message || "Invalid email or password. Please try again.";
         toast({
           title: "Login failed",
           description: errorMessage,
@@ -72,13 +72,13 @@ const Auth = () => {
       try {
         await auth.signup(formData);
         toast({
-          title: "Account created successfully",
+          title: "Welcome to MedScript!",
           description:
-            "Please complete the payment to activate your account.",
+            "Your 7-day free trial has started. Check your email to verify your address.",
         });
-        navigate("/account-activation");
+        navigate("/dashboard");
       } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "There was an issue creating your account. Please try again.";
+        const errorMessage = error?.response?.data?.message || "There was an issue creating your account. Please try again.";
         toast({
           title: "Error creating account",
           description: errorMessage,

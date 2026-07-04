@@ -13,6 +13,7 @@ import { SubscriptionModule } from "./subscription/subscription.module";
 import { PatientsModule } from "./patients/patients.module";
 import { PrescriptionsModule } from "./prescriptions/prescriptions.module";
 import { FormularyModule } from "./formulary/formulary.module";
+import { PaymentModule } from "./payment/payment.module";
 import { HealthController } from "./health/health.controller";
 import { OpenApiController } from "./openapi/openapi.controller";
 import { AllExceptionsFilter } from "./common/all-exceptions.filter";
@@ -52,6 +53,7 @@ import { AllExceptionsFilter } from "./common/all-exceptions.filter";
     PatientsModule,
     PrescriptionsModule,
     FormularyModule,
+    PaymentModule,
   ],
   controllers: [HealthController, OpenApiController],
   providers: [

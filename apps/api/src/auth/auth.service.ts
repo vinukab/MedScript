@@ -9,6 +9,7 @@ import {
 import { randomBytes, randomUUID } from "node:crypto";
 import type {
   AuthTokenResponse,
+  DoctorProfileResponse,
   LoginInput,
   MeResponse,
   SignupInput,
@@ -161,6 +162,23 @@ export class AuthService {
       role: d.role,
       accountStatus: d.accountStatus,
       trialEndsAt: d.trialEndsAt ? d.trialEndsAt.toISOString() : null,
+    };
+  }
+
+  async getProfile(doctorId: number): Promise<DoctorProfileResponse> {
+    const d = await this.doctors.findById(doctorId);
+    if (!d) throw new UnauthorizedException("Doctor not found");
+    return {
+      doctorId: d.doctorId,
+      name: d.name,
+      email: d.email,
+      medicalRegNo: d.medicalRegNo,
+      qualification: d.qualification,
+      registrationCouncil: d.registrationCouncil,
+      hospitalOrClinicName: d.hospitalOrClinicName,
+      hospitalOrClinicAddress: d.hospitalOrClinicAddress,
+      hospitalOrClinicPhone: d.hospitalOrClinicPhone,
+      phoneNumber: d.phoneNumber,
     };
   }
 

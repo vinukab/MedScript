@@ -15,6 +15,8 @@ async function bootstrap(): Promise<void> {
 
   // Cap request bodies — these are small JSON payloads; reject oversized input early.
   app.useBodyParser("json", { limit: "100kb" });
+  // PayHere posts its notify callback as form-urlencoded.
+  app.useBodyParser("urlencoded", { extended: true, limit: "100kb" });
 
   // No CORS — web and API are same-origin behind the proxy (ADR-21).
   app.use(helmet());

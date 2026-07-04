@@ -69,10 +69,13 @@ export const prescriptionResponse = z.object({
 });
 export type PrescriptionResponse = z.infer<typeof prescriptionResponse>;
 
-/** List rows carry an item count but not the full item set (kept light). */
+/** List rows carry the patient name + an item count, but not the full item set. */
 export const prescriptionSummary = prescriptionResponse
   .omit({ items: true })
-  .extend({ itemCount: z.number().int().nonnegative() });
+  .extend({
+    patientName: z.string(),
+    itemCount: z.number().int().nonnegative(),
+  });
 export type PrescriptionSummary = z.infer<typeof prescriptionSummary>;
 
 export const listPrescriptionsResponse = z.object({

@@ -43,3 +43,18 @@ export const meResponse = z.object({
   trialEndsAt: z.string().nullable(),
 });
 export type MeResponse = z.infer<typeof meResponse>;
+
+/** Full doctor profile (profile page + prescription letterhead). */
+export const doctorProfileResponse = z.object({
+  doctorId: z.number().int().positive(),
+  name: z.string(),
+  email: z.string().email(),
+  medicalRegNo: z.string(),
+  qualification: z.string().nullable(),
+  registrationCouncil: z.string().nullable(),
+  hospitalOrClinicName: z.string().nullable(),
+  hospitalOrClinicAddress: z.string().nullable(),
+  hospitalOrClinicPhone: z.string().nullable(),
+  phoneNumber: z.string().nullable(),
+});
+export type DoctorProfileResponse = z.infer<typeof doctorProfileResponse>;

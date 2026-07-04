@@ -10,6 +10,7 @@ import {
   date,
   jsonb,
   boolean,
+  numeric,
   uuid,
   index,
   uniqueIndex,
@@ -176,6 +177,45 @@ export const patientCondition = pgTable(
   (t) => [index("idx_patient_condition_patient").on(t.patientId)],
 );
 
+/** Payment status for PayHere activation (matches the prototype's values). */
+export const paymentStatusEnum = pgEnum("payment_status", [
+  "pending",
+  "success",
+  "failed",
+  "cancelled",
+]);
+
+/**
+ * Payment transaction — records a PayHere activation order (matches the prototype
+ * schema). order_id is echoed by PayHere; the notify webhook verifies the
+ * signature, stores the raw response, and activates the doctor on success. Unique
+ * order_id gives the webhook idempotency.
+ */
+export const paymentTransaction = pgTable(
+  "payment_transaction",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: varchar("order_id", { length: 100 }).notNull().unique(),
+    doctorId: integer("doctor_id")
+      .notNull()
+      .references(() => doctor.doctorId),
+    amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("LKR"),
+    paymentType: varchar("payment_type", { length: 50 }).notNull().default("account_activation"),
+    status: paymentStatusEnum("status").notNull().default("pending"),
+    statusCode: integer("status_code"),
+    payherePaymentId: varchar("payhere_payment_id", { length: 100 }),
+    paymentMethod: varchar("payment_method", { length: 50 }),
+    payhereResponse: jsonb("payhere_response"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_payment_doctor").on(t.doctorId),
+    index("idx_payment_status").on(t.status),
+  ],
+);
+
 /** Audit log — who did/read what, when (ADR-10). Append-only by convention. */
 export const auditLog = pgTable(
   "audit_log",
@@ -334,6 +374,8 @@ export type PatientCondition = typeof patientCondition.$inferSelect;
 export type NewPatientCondition = typeof patientCondition.$inferInsert;
 export type AuditLog = typeof auditLog.$inferSelect;
 export type NewAuditLog = typeof auditLog.$inferInsert;
+export type PaymentTransaction = typeof paymentTransaction.$inferSelect;
+export type NewPaymentTransaction = typeof paymentTransaction.$inferInsert;
 export type Prescription = typeof prescription.$inferSelect;
 export type NewPrescription = typeof prescription.$inferInsert;
 export type PrescriptionItem = typeof prescriptionItem.$inferSelect;

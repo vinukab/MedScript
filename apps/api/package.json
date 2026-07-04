@@ -7,6 +7,7 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "seed:formulary": "node dist/formulary/seed.js",
+    "seed:dev": "node dist/dev-seed.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
